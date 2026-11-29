@@ -37,6 +37,22 @@ describe("write / rename / delete", () => {
     await files.write(out, "y", undefined);
     expect(await fs.readFile(out, "utf8")).toBe("y");
   });
+  it("作成: 空のファイルとフォルダを作り、同名は上書きせず、不正な名前や種類は断る", async () => {
+    const f = (await files.create(proj, "new.txt", "file")).path;
+    expect(f).toBe(path.join(proj, "new.txt"));
+    expect(await fs.readFile(f, "utf8")).toBe("");
+    const d = (await files.create(proj, "newdir", "dir")).path;
+    expect((await fs.stat(d)).isDirectory()).toBe(true);
+    await fs.writeFile(f, "keep");
+    await expect(files.create(proj, "new.txt", "file")).rejects.toMatchObject({ code: "exists" });
+    await expect(files.create(proj, "newdir", "dir")).rejects.toMatchObject({ code: "exists" });
+    expect(await fs.readFile(f, "utf8")).toBe("keep");
+    for (const name of ["", ".", "..", "a/b", "a\\b"])
+      await expect(files.create(proj, name, "file")).rejects.toMatchObject({ code: "bad_request" });
+    await expect(files.create(proj, "x", "link")).rejects.toMatchObject({ code: "bad_request" });
+    await expect(files.create(f, "x", "file")).rejects.toMatchObject({ code: "not_dir" });
+    await expect(files.create(path.join(proj, "none"), "x", "file")).rejects.toMatchObject({ code: "not_found" });
+  });
   it("名前変更: 同名があれば断り、不正な名前も断る", async () => {
     await fs.writeFile(path.join(proj, "r1.txt"), "1");
     await fs.writeFile(path.join(proj, "r2.txt"), "2");

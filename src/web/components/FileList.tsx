@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import type { Entry } from "../../shared/protocol";
 import { MOD } from "../keys";
 import { baseOf, dirOf, tilde } from "../paths";
@@ -9,7 +9,7 @@ import { useGit } from "../stores/git";
 import { bookmarksOf, useSettings } from "../stores/settings";
 import { useUi } from "../stores/ui";
 import { Chevron, ExtBadge } from "./Badge";
-import { IconBookmark, IconFile, IconGit, IconMore, IconSearch, IconX } from "./Icons";
+import { IconBookmark, IconFile, IconFilePlus, IconFolderPlus, IconGit, IconMore, IconSearch, IconX } from "./Icons";
 
 const Badge = ({ e }: { e: Entry }) => (e.kind === "dir" ? <Chevron className="w-9" /> : <ExtBadge name={e.name} />);
 
@@ -38,31 +38,29 @@ export function SideSwitch() {
   );
 }
 
-function RenameInput({ entry, path }: { entry: Pick<Entry, "kind" | "name">; path: string }) {
-  const rename = useApp((s) => s.renameEntry);
-  const setRenaming = useUi((s) => s.setRenaming);
+/** 名前の入力欄。Enter か外へ出たとき v（空なら取り消し）を渡し、Esc で取り消す。 */
+function NameInput({ defaultValue = "", selectTo, label, placeholder, onDone }: { defaultValue?: string; selectTo?: number; label: string; placeholder?: string; onDone: (v: string | null) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.focus();
-    const dot = entry.kind === "dir" ? -1 : el.value.lastIndexOf(".");
-    el.setSelectionRange(0, dot > 0 ? dot : el.value.length); // 拡張子の手前まで選ぶ
-  }, [entry]);
+    el.setSelectionRange(0, selectTo ?? el.value.length);
+    el.scrollIntoView({ block: "nearest" });
+  }, [selectTo]);
   const finish = (commit: boolean) => {
     if (done.current) return;
     done.current = true;
-    const v = ref.current?.value.trim() ?? "";
-    setRenaming(null);
-    if (commit && v) void rename(path, v);
+    onDone(commit ? ref.current?.value.trim() || null : null);
   };
   return (
     <input
       ref={ref}
-      defaultValue={entry.name}
+      defaultValue={defaultValue}
       spellCheck={false}
-      aria-label="新しい名前"
+      aria-label={label}
+      placeholder={placeholder}
       className="min-w-0 flex-1 rounded border border-ink bg-bg px-1 outline-none"
       onKeyDown={(e) => {
         e.stopPropagation();
@@ -71,6 +69,58 @@ function RenameInput({ entry, path }: { entry: Pick<Entry, "kind" | "name">; pat
       }}
       onBlur={() => finish(true)}
     />
+  );
+}
+
+function RenameInput({ entry, path }: { entry: Pick<Entry, "kind" | "name">; path: string }) {
+  const rename = useApp((s) => s.renameEntry);
+  const setRenaming = useUi((s) => s.setRenaming);
+  const dot = entry.kind === "dir" ? -1 : entry.name.lastIndexOf(".");
+  return (
+    <NameInput
+      defaultValue={entry.name}
+      selectTo={dot > 0 ? dot : undefined} // 拡張子の手前まで選ぶ
+      label="新しい名前"
+      onDone={(v) => {
+        setRenaming(null);
+        if (v) void rename(path, v);
+      }}
+    />
+  );
+}
+
+/** 「..」の行の上に置く、新しいファイル / フォルダのボタン */
+function CreateButtons() {
+  const setCreating = useUi((s) => s.setCreating);
+  const B = ({ kind, label, children }: { kind: "file" | "dir"; label: string; children: React.ReactNode }) => (
+    <button type="button" tabIndex={-1} title={label} aria-label={label} onClick={() => setCreating(kind)} className="grid h-[26px] w-[30px] place-items-center rounded-md text-mute hover:bg-soft hover:text-ink">
+      {children}
+    </button>
+  );
+  return (
+    <div className="flex flex-none items-center gap-1 px-1.5 pt-1.5">
+      <B kind="file" label="新しいファイル"><IconFilePlus /></B>
+      <B kind="dir" label="新しいフォルダ"><IconFolderPlus /></B>
+    </div>
+  );
+}
+
+/** 一覧の先頭に出す、新しいファイル / フォルダの名前の入力行 */
+function CreateInput({ kind }: { kind: "file" | "dir" }) {
+  const create = useApp((s) => s.createEntry);
+  const setCreating = useUi((s) => s.setCreating);
+  return (
+    <div className="flex items-center gap-2.5 rounded-md bg-soft px-2.5 py-0.5">
+      {kind === "dir" ? <Chevron className="w-9" /> : <span className="w-9 flex-none text-mute"><IconFile /></span>}
+      <NameInput
+        label={kind === "dir" ? "新しいフォルダの名前" : "新しいファイルの名前"}
+        placeholder={kind === "dir" ? "フォルダ名" : "ファイル名"}
+        onDone={(v) => {
+          setCreating(null);
+          if (v) void create(kind, v);
+        }}
+      />
+    </div>
   );
 }
 
@@ -109,6 +159,7 @@ export function FileList() {
   const openInNewTab = useApp((s) => s.openInNewTab);
   const docs = useDocs((s) => s.docs);
   const renaming = useUi((s) => s.renaming);
+  const creating = useUi((s) => s.creating);
   const p = useProject();
   const selName = p?.sel[p.cwd];
   const listRef = useRef<HTMLDivElement>(null);
@@ -121,30 +172,36 @@ export function FileList() {
   if (!p) return null;
   const path = (name: string) => (p.cwd === "/" ? `/${name}` : `${p.cwd}/${name}`);
   return (
-    <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-1.5" role="listbox" aria-label="ファイル" onMouseDown={() => setPane("list")}>
+    <div className="flex min-h-0 flex-1 flex-col" onMouseDown={() => setPane("list")}>
+    <CreateButtons />
+    <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-1.5" role="listbox" aria-label="ファイル">
       {error && <p className="px-3 py-2 text-del-ink">{error}</p>}
-      {!error && !entries.some((e) => e.name !== UP) && <p className="px-3 py-2 text-mute">空のフォルダです</p>}
+      {!error && !creating && !entries.some((e) => e.name !== UP) && <p className="px-3 py-2 text-mute">空のフォルダです</p>}
+      {creating && entries[0]?.name !== UP && <CreateInput kind={creating} />}
       {entries.map((e) => {
         const full = path(e.name);
         const sel = e.name === selName;
         if (e.name === UP)
           return (
-            <div key={UP} className={clsx("row flex items-center rounded-md", sel && (pane === "preview" ? "bg-soft/60" : "bg-soft"))} role="option" aria-selected={sel} data-row="">
-              <button
-                type="button"
-                tabIndex={-1}
-                title="1つ上のフォルダへ"
-                className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-0.5 text-left"
-                onClick={() => {
-                  if (Date.now() - enteredAt.current < 500) return;
-                  enteredAt.current = Date.now();
-                  void up();
-                }}
-              >
-                <span className="w-9 flex-none font-mono text-[13px] leading-none text-mute">↑</span>
-                <span className="truncate text-mute">..</span>
-              </button>
-            </div>
+            <Fragment key={UP}>
+              <div className={clsx("row flex items-center rounded-md", sel && (pane === "preview" ? "bg-soft/60" : "bg-soft"))} role="option" aria-selected={sel} data-row="">
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  title="1つ上のフォルダへ"
+                  className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-0.5 text-left"
+                  onClick={() => {
+                    if (Date.now() - enteredAt.current < 500) return;
+                    enteredAt.current = Date.now();
+                    void up();
+                  }}
+                >
+                  <span className="w-9 flex-none font-mono text-[13px] leading-none text-mute">↑</span>
+                  <span className="truncate text-mute">..</span>
+                </button>
+              </div>
+              {creating && <CreateInput kind={creating} />}
+            </Fragment>
           );
         if (renaming === full)
           return (
@@ -178,6 +235,7 @@ export function FileList() {
           </div>
         );
       })}
+    </div>
     </div>
   );
 }
