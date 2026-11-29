@@ -73,6 +73,12 @@ async function sniff(file: string, size: number): Promise<Uint8Array> {
   }
 }
 
+/** パスの区切りを含まない、1つの名前か確かめる。 */
+function validName(name: unknown): asserts name is string {
+  if (typeof name !== "string" || !name || name === "." || name === ".." || /[/\\\0]/.test(name))
+    throw new FsError("bad_request", "名前が正しくありません");
+}
+
 export class Files {
   /** どこでも読み書きできる（OS の権限まかせ）。ホームとその上のフォルダだけは、名前変更・削除させない。 */
   constructor(public readonly home: string) {}
@@ -142,10 +148,26 @@ export class Files {
     return { mtime: (await fs.stat(real)).mtimeMs };
   }
 
+  /** フォルダの中に、空のファイルか空のフォルダを作る。同じ名前のものがあれば断る（上書きしない）。 */
+  async create(dir: unknown, name: unknown, kind: unknown): Promise<{ path: string }> {
+    validName(name);
+    if (kind !== "file" && kind !== "dir") throw new FsError("bad_request", "種類が正しくありません");
+    const real = await this.resolve(dir);
+    if (!(await fs.stat(real)).isDirectory()) throw new FsError("not_dir", "フォルダではありません");
+    const target = path.join(real, name);
+    try {
+      if (kind === "dir") await fs.mkdir(target);
+      else await fs.writeFile(target, "", { flag: "wx" });
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "EEXIST") throw new FsError("exists", "同じ名前のものがあります");
+      throw asFsError(e);
+    }
+    return { path: target };
+  }
+
   /** 同じフォルダの中で、名前を変える。 */
   async rename(p: unknown, name: unknown): Promise<{ path: string }> {
-    if (typeof name !== "string" || !name || name === "." || name === ".." || /[/\\\0]/.test(name))
-      throw new FsError("bad_request", "名前が正しくありません");
+    validName(name);
     const real = await this.resolve(p);
     if (isInside(real, this.home)) throw new FsError("forbidden", "名前を変えられません");
     const target = path.join(path.dirname(real), name);

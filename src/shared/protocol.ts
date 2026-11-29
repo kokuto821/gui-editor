@@ -62,6 +62,8 @@ export interface MethodMap {
   "fs.read": { params: { path: string }; result: ReadResult };
   /** baseMtime が今のファイルとずれていたら、"conflict" で断る */
   "fs.write": { params: { path: string; text: string; baseMtime?: number }; result: { mtime: number } };
+  /** dir の中に、空のファイルかフォルダを作る。同じ名前のものがあれば "exists" で断る */
+  "fs.create": { params: { dir: string; name: string; kind: "file" | "dir" }; result: { path: string } };
   "fs.rename": { params: { path: string; name: string }; result: { path: string } };
   "fs.delete": { params: { path: string }; result: Record<string, never> };
   /** プロジェクト内のファイルの相対パス（.gitignore の対象と .git は含めない）。ファイル名の絞り込みは画面で行う */

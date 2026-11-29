@@ -211,6 +211,9 @@ export async function startServer(opts: { port: number; token: string; onStop?: 
           case "fs.write":
             result = await files.write(params.path, params.text, params.baseMtime);
             break;
+          case "fs.create":
+            result = await files.create(params.dir, params.name, params.kind);
+            break;
           case "fs.rename":
             result = await files.rename(params.path, params.name);
             break;
