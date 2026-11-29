@@ -88,6 +88,8 @@ interface State {
   // ファイル操作
   toggleBookmark(path: string): void;
   toggleFavorite(path: string): void;
+  /** 今のフォルダに、空のファイルかフォルダを作る。ファイルは作ったあと開く */
+  createEntry(kind: "file" | "dir", name: string): Promise<boolean>;
   renameEntry(path: string, name: string): Promise<boolean>;
   deleteEntry(path: string): Promise<void>;
   copyPath(path: string): Promise<void>;
@@ -640,6 +642,20 @@ export const useApp = create<State>()((set, get) => {
         ...s,
         favoriteProjects: isFavorite(s, path) ? s.favoriteProjects.filter((x) => x !== path) : [...s.favoriteProjects, path],
       }));
+    },
+
+    async createEntry(kind, name) {
+      const p = project();
+      if (!p || !name) return true;
+      try {
+        await backend.call("fs.create", { dir: p.cwd, name, kind });
+        patch((q) => (q.cwd === p.cwd ? withSel(q, q.cwd, name) : q));
+        await refresh();
+        return true;
+      } catch (e) {
+        useUi.getState().say(e instanceof BackendError ? e.message : "作成できませんでした");
+        return false;
+      }
     },
 
     async renameEntry(path, name) {

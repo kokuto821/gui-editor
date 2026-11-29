@@ -16,6 +16,8 @@ export const IconHome = () => <Svg><path d="M2.5 7.5L8 3l5.5 4.5M4 6.5V13h8V6.5"
 export const IconLayout = () => <Svg><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M2 6h12M6 6v7.5" /></Svg>;
 export const IconBookmark = () => <Svg><path d="M4 2.5h8v11l-4-3-4 3z" /></Svg>;
 export const IconFile = () => <Svg><path d="M4 1.5h5l3 3v10H4z" /><path d="M9 1.5v3h3" /></Svg>;
+export const IconFilePlus = () => <Svg><path d="M4 1.5h5l3 3v10H4z" /><path d="M9 1.5v3h3M8 7.5v4M6 9.5h4" /></Svg>;
+export const IconFolderPlus = () => <Svg><path d="M2 4.5V12.5h12V6H7.5L6 4.5z" /><path d="M8 7.5v3.5M6.25 9.25h3.5" /></Svg>;
 export const IconFolder = () => <Svg><path d="M2 4.5V12.5h12V6H7.5L6 4.5z" /></Svg>;
 export const IconGit = () => <Svg><circle cx="5" cy="3.8" r="1.6" /><circle cx="5" cy="12.2" r="1.6" /><circle cx="11" cy="6" r="1.6" /><path d="M5 5.4v5.2M11 7.6c0 2.2-2 3-5 3.6" /></Svg>;
 export const IconRename = () => <Svg><path d="M6 3h4M6 13h4M8 3v10" /></Svg>;
