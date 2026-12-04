@@ -38,7 +38,7 @@ beforeAll(async () => {
   }
   server = await startServer({ port: 0, token: TOKEN });
   await server.addProject(opened);
-  ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws?t=${TOKEN}`);
+  ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`);
   await new Promise((resolve, reject) => {
     ws.once("open", resolve);
     ws.once("error", reject);
