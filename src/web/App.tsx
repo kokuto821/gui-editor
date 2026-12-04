@@ -1,4 +1,3 @@
-import { backend } from "./backend";
 import { DialogHost, Toast } from "./components/Dialog";
 import { DiffPane } from "./components/DiffPane";
 import { EmptyState } from "./components/EmptyState";
@@ -59,17 +58,6 @@ function Main() {
 export function App() {
   const ready = useApp((s) => s.ready);
   const panels = useSettings((s) => s.s.layout.panels);
-
-  if (!backend.hasToken)
-    return (
-      <div className="grid h-full place-items-center p-6 text-center text-mute">
-        <p>
-          このページは、トークン付きの URL から開く必要があります。
-          <br />
-          ターミナルで <code className="mx-1 font-mono">cgui .</code> を実行すると、URL が表示されます。
-        </p>
-      </div>
-    );
 
   return (
     <div className="grid h-full" style={{ gridTemplateRows: `34px ${panels.projectTabs ? "auto" : "0px"} minmax(0,1fr) ${panels.status ? "28px" : "0px"}` }}>

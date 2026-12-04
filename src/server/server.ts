@@ -198,7 +198,7 @@ export async function startServer(opts: { port: number; token: string; onStop?: 
         let result: unknown;
         switch (msg.method) {
           case "hello":
-            result = { home, projects, previewPort };
+            result = { home, projects };
             break;
           case "fs.list":
             result = await files.list(params.dir);
