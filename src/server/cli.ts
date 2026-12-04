@@ -110,7 +110,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   const { clients } = (await res.json()) as { clients: number };
-  const url = `http://127.0.0.1:${lock.port}/?t=${lock.token}`;
+  const url = `http://127.0.0.1:${lock.port}/`;
   console.log(`cgui: ${target}\n${url}`);
   // 画面がすでに開いていれば、そこにタブが増えるので開かない
   if (!open || clients > 0) return;
