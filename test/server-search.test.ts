@@ -8,6 +8,7 @@ import { type RunningServer, startServer } from "../src/server/server";
 // 画面のファイル（ビルドで src/server/web にできる）は、ここでは配らない
 vi.mock("sirv", () => ({ default: () => (_req: unknown, _res: unknown, next: () => void) => next() }));
 
+const TOKEN = "ab".repeat(24);
 let tmp: string, opened: string, other: string, server: RunningServer, ws: WebSocket;
 let nextId = 1;
 
@@ -35,9 +36,9 @@ beforeAll(async () => {
     await fs.mkdir(d);
     await fs.writeFile(path.join(d, "a.txt"), "needle\n");
   }
-  server = await startServer({ port: 0 });
+  server = await startServer({ port: 0, token: TOKEN });
   await server.addProject(opened);
-  ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws?t=${server.token}`);
+  ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`);
   await new Promise((resolve, reject) => {
     ws.once("open", resolve);
     ws.once("error", reject);

@@ -55,7 +55,7 @@ export interface Settings {
 }
 
 export interface MethodMap {
-  hello: { params: Record<string, never>; result: { home: string; projects: string[]; previewPort: number } };
+  hello: { params: Record<string, never>; result: { home: string; projects: string[] } };
   "project.open": { params: { path: string }; result: { path: string } };
   "project.close": { params: { path: string }; result: Record<string, never> };
   "fs.list": { params: { dir: string }; result: { dir: string; entries: Entry[] } };
@@ -91,6 +91,13 @@ export type ServerEvent =
   | { event: "fs.changed"; root: string; paths: string[] }
   | { event: "git.changed"; root: string }
   | { event: "project.open"; path: string };
+
+/** つないだとき、サーバーが最初に送る。画像と図解の URL に使う。ServerEvent とは別に、通信の層で受け取る */
+export interface SessionMessage {
+  event: "session";
+  token: string;
+  previewPort: number;
+}
 
 /** 画像などをサーバーから取る URL（`<img src>` 用）。 */
 export function fileUrl(path: string, token: string): string {

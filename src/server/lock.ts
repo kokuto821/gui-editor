@@ -37,7 +37,7 @@ export function removeLock(pid = process.pid): void {
   if (l && l.pid === pid) fs.rmSync(lockPath(), { force: true });
 }
 
-/** URL の ?t= に使うトークン。再起動してもブックマークした URL で開けるよう、ファイルに残して使い回す。 */
+/** 画像（/file）と図解のサーバー（/p/<トークン>/）、CLI からの操作（/__open /__stop）に使うトークン。ファイルに残して使い回す。 */
 export function loadToken(): string {
   const file = tokenPath();
   try {

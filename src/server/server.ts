@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sirv from "sirv";
 import { WebSocket, WebSocketServer } from "ws";
-import type { Response, ServerEvent } from "../shared/protocol.js";
+import type { Response, ServerEvent, SessionMessage } from "../shared/protocol.js";
 import { ASSET_TYPES, FsError, Files, asFsError } from "./fs.js";
 import { isInside } from "./paths.js";
 import * as git from "./git.js";
@@ -173,11 +173,8 @@ export async function startServer(opts: { port: number; token: string; onStop?: 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
   server.on("upgrade", (req, socket, head) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
-    const ok =
-      url.pathname === "/ws" &&
-      hostOk(req.headers.host) &&
-      originOk(req.headers.origin) &&
-      safeEqual(url.searchParams.get("t") ?? "", token);
+    // トークンは求めない。ブラウザは WebSocket に必ず Origin を付けるので、ほかのサイトからは originOk で断れる
+    const ok = url.pathname === "/ws" && hostOk(req.headers.host) && originOk(req.headers.origin);
     if (!ok) {
       socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
       socket.destroy();
@@ -187,6 +184,7 @@ export async function startServer(opts: { port: number; token: string; onStop?: 
   });
 
   wss.on("connection", (ws) => {
+    ws.send(JSON.stringify({ event: "session", token, previewPort } satisfies SessionMessage));
     clients.add(ws);
     ws.on("close", () => clients.delete(ws));
     ws.on("message", async (raw) => {
@@ -200,7 +198,7 @@ export async function startServer(opts: { port: number; token: string; onStop?: 
         let result: unknown;
         switch (msg.method) {
           case "hello":
-            result = { home, projects, previewPort };
+            result = { home, projects };
             break;
           case "fs.list":
             result = await files.list(params.dir);

@@ -361,7 +361,6 @@ export const useApp = create<State>()((set, get) => {
         if (get().ready) (refreshSoon(), gitSoon());
       });
       const hello = await backend.call("hello", {});
-      backend.setPreviewPort(hello.previewPort);
       await useSettings.getState().load();
       set({ home: hello.home, projects: hello.projects.map(blank), ready: true });
       hello.projects.forEach((r) => void ensureDefaultBookmark(r));
