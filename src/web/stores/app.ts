@@ -260,8 +260,8 @@ export const useApp = create<State>()((set, get) => {
 
   /** 最初に開いたプロジェクトは、PLAN.md をブックマークしておく。 */
   async function ensureDefaultBookmark(root: string) {
-    const s = settings().s;
-    if (s.projects.some((p) => p.path === root)) return;
+    const st = settings();
+    if (!st.loaded || st.s.projects.some((p) => p.path === root)) return;
     try {
       const { entries } = await backend.call("fs.list", { dir: root });
       const plan = entries.some((e) => e.name === "PLAN.md");
@@ -341,9 +341,35 @@ export const useApp = create<State>()((set, get) => {
     stash: {},
 
     async init() {
+      let booting = false;
+      const boot = async () => {
+        if (booting || get().ready) return;
+        booting = true;
+        try {
+          const hello = await backend.call("hello", {});
+          await useSettings.getState().load();
+          set({ home: hello.home, projects: hello.projects.map(blank), ready: true });
+          hello.projects.forEach((r) => void ensureDefaultBookmark(r));
+          await refresh();
+          const p = project();
+          if (p) void useGit.getState().refresh(p.root);
+        } catch {
+          /* 再接続時の onStatus(true) でやり直す */
+        } finally {
+          booting = false;
+        }
+      };
+
       backend.onStatus((connected) => {
         set({ connected });
-        if (connected && get().ready) void refresh();
+        if (!connected) return;
+        if (!get().ready) return void boot();
+        if (!useSettings.getState().loaded) {
+          void useSettings.getState().load().then((ok) => {
+            if (ok) get().projects.forEach((p) => void ensureDefaultBookmark(p.root));
+          });
+        }
+        void refresh();
       });
       backend.onEvent((ev) => {
         if (ev.event === "project.open") addProject(ev.path, true);
@@ -360,13 +386,7 @@ export const useApp = create<State>()((set, get) => {
       window.addEventListener("focus", () => {
         if (get().ready) (refreshSoon(), gitSoon());
       });
-      const hello = await backend.call("hello", {});
-      await useSettings.getState().load();
-      set({ home: hello.home, projects: hello.projects.map(blank), ready: true });
-      hello.projects.forEach((r) => void ensureDefaultBookmark(r));
-      await refresh();
-      const p = project();
-      if (p) void useGit.getState().refresh(p.root);
+      await boot();
     },
 
     setPane: (pane) => set({ pane }),
@@ -632,11 +652,13 @@ export const useApp = create<State>()((set, get) => {
     toggleBookmark(path) {
       const p = project();
       if (!p) return;
+      if (!settings().loaded) return useUi.getState().say("設定を読み込めていないため保存できません");
       const on = !bookmarksOf(settings().s, p.root).includes(path);
       settings().update((s) => withBookmark(s, p.root, path, on));
     },
 
     toggleFavorite(path) {
+      if (!settings().loaded) return useUi.getState().say("設定を読み込めていないため保存できません");
       settings().update((s) => ({
         ...s,
         favoriteProjects: isFavorite(s, path) ? s.favoriteProjects.filter((x) => x !== path) : [...s.favoriteProjects, path],

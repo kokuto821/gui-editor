@@ -1,6 +1,7 @@
 import { UP, currentOf, shownOf, useApp, useProject } from "../stores/app";
 import { baseOf, dirOf, isInside, tilde } from "../paths";
 import { useDocs } from "../stores/docs";
+import { useSettings } from "../stores/settings";
 import { MOD } from "../keys";
 
 export const Kbd = ({ children }: { children: React.ReactNode }) => <kbd className="rounded border border-line bg-code px-1 font-mono text-[10px] text-ink">{children}</kbd>;
@@ -10,6 +11,7 @@ export function StatusBar() {
   const entries = useApp((s) => s.entries);
   const home = useApp((s) => s.home);
   const connected = useApp((s) => s.connected);
+  const settingsError = useSettings((s) => s.error);
   const docs = useDocs((s) => s.docs);
   const c = currentOf(p, entries);
 
@@ -37,6 +39,7 @@ export function StatusBar() {
       <span className="min-w-0 flex-1 truncate" title={p?.root}>
         {parts.length ? parts.map((x, i) => (i === parts.length - 1 ? <b key={i} className="font-medium text-ink">{x}</b> : <span key={i}>{x} / </span>)) : "プロジェクトなし"}
       </span>
+      {settingsError && <span className="text-del-ink" title={settingsError}>設定を読み込めませんでした（保存しません）</span>}
       {!connected && <span className="text-del-ink">接続が切れています</span>}
       <span className="hidden flex-none sm:block">
         {p?.view === "diff" ? (

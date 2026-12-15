@@ -20,7 +20,10 @@ export class WsBackend implements Backend {
   private connect(): void {
     const ws = new WebSocket(`ws://${location.host}/ws`);
     this.ws = ws;
-    this.opened = new Promise<void>((resolve) => {
+    let settled = false;
+    let rejectOpen: (e: Error) => void = () => {};
+    this.opened = new Promise<void>((resolve, reject) => {
+      rejectOpen = reject;
       ws.onmessage = (m) => {
         const msg = JSON.parse(String(m.data)) as Response | ServerEvent | SessionMessage;
         if ("event" in msg) {
@@ -28,6 +31,7 @@ export class WsBackend implements Backend {
           this.session = { token: msg.token, previewPort: msg.previewPort };
           this.retry = 0;
           this.statuses.forEach((cb) => cb(true));
+          settled = true;
           return resolve();
         }
         const p = this.pending.get(msg.id);
@@ -39,6 +43,10 @@ export class WsBackend implements Backend {
     });
     ws.onclose = () => {
       this.statuses.forEach((cb) => cb(false));
+      if (!settled) {
+        settled = true;
+        rejectOpen(new BackendError("disconnected", "接続が切れました"));
+      }
       for (const p of this.pending.values()) p.reject(new BackendError("disconnected", "接続が切れました"));
       this.pending.clear();
       setTimeout(() => this.connect(), Math.min(5000, 500 * 2 ** this.retry++));
