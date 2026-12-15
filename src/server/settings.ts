@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Settings } from "../shared/protocol.js";
+import { FsError, asFsError } from "./fs.js";
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
@@ -45,17 +46,39 @@ export function sanitize(raw: unknown): Settings {
 }
 
 export function loadSettings(): Settings {
+  let raw: string;
   try {
-    return sanitize(JSON.parse(fs.readFileSync(settingsPath(), "utf8")));
-  } catch {
-    return sanitize({});
+    raw = fs.readFileSync(settingsPath(), "utf8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException | null)?.code === "ENOENT") return sanitize({});
+    const err = asFsError(e);
+    if (err instanceof FsError) throw err;
+    throw new FsError("bad_request", "設定ファイルを読み込めませんでした");
   }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new FsError("bad_request", "設定ファイルが壊れています");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new FsError("bad_request", "設定ファイルの形式が正しくありません");
+  }
+  return sanitize(parsed);
 }
 
-/** 一時ファイルに書いてから置き換える（書き込みの途中で壊れない）。 */
+/** 一時ファイルに書いてから置き換える（書き込みの途中で壊れない）。上書き前に .bak へ退避する。 */
 export function saveSettings(s: Settings): void {
   const file = settingsPath();
   fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (fs.existsSync(file)) {
+    try {
+      fs.copyFileSync(file, `${file}.bak`);
+      fs.chmodSync(`${file}.bak`, 0o600);
+    } catch {
+      /* 退避に失敗しても保存自体は止めない */
+    }
+  }
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(s, null, 2) + "\n", { mode: 0o600 });
   fs.renameSync(tmp, file);
