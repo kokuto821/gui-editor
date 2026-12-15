@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Files, asFsError } from "../src/server/fs";
 import * as git from "../src/server/git";
-import { sanitize } from "../src/server/settings";
+import { DEFAULT_SETTINGS, loadSettings, sanitize, saveSettings, settingsPath } from "../src/server/settings";
 
 let tmp: string, home: string, proj: string, files: Files;
 
@@ -157,12 +157,57 @@ describe("git", () => {
   });
 });
 
-describe("settings.sanitize", () => {
-  it("知らない項目は捨て、足りない項目は既定値にする", () => {
+describe("settings", () => {
+  it("sanitize: 知らない項目は捨て、足りない項目は既定値にする", () => {
     const s = sanitize({ projects: [{ path: "/a", bookmarks: ["x", 1] }, { path: "rel" }, null], evil: 1, layout: { listWidth: 99999 } });
     expect(s.projects).toEqual([{ path: "/a", bookmarks: ["x"] }]);
     expect(s.layout.listWidth).toBe(2000);
     expect(s.layout.panels).toEqual({ projectTabs: true, list: true, previewTabs: true, status: true });
     expect(s).not.toHaveProperty("evil");
+  });
+
+  const withXdg = async (fn: (file: string) => Promise<void>) => {
+    const dir = await fs.mkdtemp(path.join(tmp, "xdg-"));
+    const prev = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = dir;
+    try {
+      await fn(settingsPath());
+    } finally {
+      if (prev === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = prev;
+    }
+  };
+
+  it("loadSettings: ファイルが無ければ既定値を返し、壊れた JSON や不正な形式ではエラーにする", async () => {
+    await withXdg(async (file) => {
+      expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, "{ broken");
+      expect(() => loadSettings()).toThrowError(/壊れています/);
+      await fs.writeFile(file, "[]");
+      expect(() => loadSettings()).toThrowError(/形式/);
+    });
+  });
+
+  it.skipIf(process.getuid?.() === 0)("loadSettings: 読む権限が無ければ forbidden にする", async () => {
+    await withXdg(async (file) => {
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, "{}");
+      await fs.chmod(file, 0o000);
+      try {
+        expect(() => loadSettings()).toThrowError(/権限がありません/);
+      } finally {
+        await fs.chmod(file, 0o600);
+      }
+    });
+  });
+
+  it("saveSettings: 上書き前に直前の内容を .bak へ退避する", async () => {
+    await withXdg(async (file) => {
+      saveSettings({ ...DEFAULT_SETTINGS, favoriteProjects: ["/a"] });
+      saveSettings({ ...DEFAULT_SETTINGS, favoriteProjects: ["/b"] });
+      expect(JSON.parse(await fs.readFile(`${file}.bak`, "utf8")).favoriteProjects).toEqual(["/a"]);
+      expect(JSON.parse(await fs.readFile(file, "utf8")).favoriteProjects).toEqual(["/b"]);
+    });
   });
 });
